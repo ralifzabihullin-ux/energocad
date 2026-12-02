@@ -10,27 +10,40 @@
 body{margin:0;background:#10151d;color:#e8eef5;font:14px Arial}
 header{padding:16px;background:#192330;border-bottom:1px solid #354456}
 h1{margin:0;font-size:22px}
-main{display:grid;grid-template-columns:220px 1fr;min-height:90vh}
+main{display:grid;grid-template-columns:230px 1fr;min-height:90vh}
 aside{background:#192330;padding:12px}
-h3{margin-top:20px}
+h3{margin:18px 0 8px}
 button,select{background:#293b50;color:white;border:1px solid #52677e;padding:10px;border-radius:5px;cursor:pointer}
 button{width:100%;margin:3px 0}
 button:hover{background:#385674}
+button:disabled{opacity:.4;cursor:not-allowed}
 .tools{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 #area{padding:12px;overflow:auto}
-#board{width:100%;min-width:650px;height:75vh;background-color:#111923;background-image:linear-gradient(#263443 1px,transparent 1px),linear-gradient(90deg,#263443 1px,transparent 1px);background-size:25px 25px;border:1px solid #354456}
-.node{cursor:move}
+#board{width:100%;min-width:650px;height:75vh;background-color:#111923;background-image:linear-gradient(#263443 1px,transparent 1px),linear-gradient(90deg,#263443 1px,transparent 1px);background-size:25px 25px;border:1px solid #354456;touch-action:none;outline:none}
+.node{cursor:pointer}
 .node rect{fill:#263d55;stroke:#76baff;stroke-width:2}
 .node text{fill:white;text-anchor:middle;font-size:14px;pointer-events:none}
-.wire{stroke-width:3;fill:none}
+.wire{stroke-width:3;fill:none;cursor:pointer}
+.wire.selected-wire{stroke-width:6}
 .selected rect{stroke:#ffcf62;stroke-width:4}
-@media(max-width:700px){main{grid-template-columns:1fr}.tools{grid-template-columns:repeat(4,1fr)}}
+#status{line-height:1.4;color:#c7d7e8}
+@media(max-width:700px){
+ main{grid-template-columns:1fr}
+ .tools{grid-template-columns:repeat(4,1fr)}
+ #board{height:65vh}
+}
 </style>
 </head>
 <body>
-<header><h1>EnergoCAD</h1>Учебное проектирование электрических схем</header>
+
+<header>
+<h1>EnergoCAD</h1>
+Учебное проектирование электрических схем
+</header>
+
 <main>
 <aside>
+
 <h3>Элементы</h3>
 <div class="tools">
 <button onclick="add('QF')">QF Автомат</button>
@@ -42,6 +55,7 @@ button:hover{background:#385674}
 <button onclick="add('SB НЗ')">SB НЗ</button>
 <button onclick="add('XT')">XT Клемма</button>
 </div>
+
 <h3>Провода</h3>
 <select id="color">
 <option value="#e64b4b">L1 — фаза</option>
@@ -51,114 +65,474 @@ button:hover{background:#385674}
 <option value="#52bd78">PE — земля</option>
 <option value="#bd83e6">Управление</option>
 </select>
-<button onclick="wireMode()">Режим проводов</button>
-<h3>Действия</h3>
+
+<button id="wireButton" onclick="wireMode()">Соединить приборы</button>
+
+<h3>Редактирование</h3>
+<button id="editButton" onclick="toggleEdit()">Включить режим редактирования</button>
 <button onclick="removeSelected()">Удалить выбранное</button>
+
+<h3>Действия</h3>
+<div class="tools">
+<button id="undoButton" onclick="undo()">← Назад</button>
+<button id="redoButton" onclick="redo()">Вперёд →</button>
+</div>
+
 <button onclick="save()">Сохранить проект</button>
 <button onclick="document.getElementById('file').click()">Открыть проект</button>
 <input id="file" type="file" accept=".json" hidden onchange="loadFile(event)">
-<p id="status">Выбери элемент.</p>
+
+<p id="status">
+Добавь прибор. Нажми на него один раз, чтобы выделить, ещё раз — чтобы снять выделение.
+</p>
+
+<p style="color:#93a8bc;font-size:12px">
+Стрелки клавиатуры двигают выбранный прибор только в режиме редактирования.
+</p>
+
 </aside>
+
 <div id="area">
-<svg id="board" viewBox="0 0 1200 760">
+<svg id="board" viewBox="0 0 1200 760" tabindex="0">
 <g id="wires"></g>
 <g id="nodes"></g>
 </svg>
 </div>
 </main>
+
 <script>
-let elements=[],wires=[],selected=null,wire=false,first=null,next=1,drag=null;
+let elements=[];
+let wires=[];
+let selected=null;
+let wire=false;
+let first=null;
+let next=1;
+let drag=null;
+let edit=false;
+
+let undoStack=[];
+let redoStack=[];
+
 const board=document.getElementById('board');
 const nodes=document.getElementById('nodes');
 const wireLayer=document.getElementById('wires');
 const status=document.getElementById('status');
 const ns='http://www.w3.org/2000/svg';
 
+function cloneState(){
+ return JSON.parse(JSON.stringify({
+  elements,wires,next
+ }));
+}
+
+function restoreState(s){
+ elements=JSON.parse(JSON.stringify(s.elements));
+ wires=JSON.parse(JSON.stringify(s.wires));
+ next=s.next;
+ selected=null;
+ first=null;
+ render();
+ updateHistoryButtons();
+}
+
+function saveHistory(){
+ undoStack.push(cloneState());
+
+ if(undoStack.length>100){
+  undoStack.shift();
+ }
+
+ redoStack=[];
+ updateHistoryButtons();
+}
+
+function updateHistoryButtons(){
+ document.getElementById('undoButton').disabled=undoStack.length===0;
+ document.getElementById('redoButton').disabled=redoStack.length===0;
+}
+
+function undo(){
+ if(!undoStack.length)return;
+
+ redoStack.push(cloneState());
+ restoreState(undoStack.pop());
+
+ status.textContent='Последнее действие отменено';
+}
+
+function redo(){
+ if(!redoStack.length)return;
+
+ undoStack.push(cloneState());
+ restoreState(redoStack.pop());
+
+ status.textContent='Действие возвращено';
+}
+
 function svg(tag,attrs,parent){
  let e=document.createElementNS(ns,tag);
- for(let k in attrs)e.setAttribute(k,attrs[k]);
+
+ for(let k in attrs){
+  e.setAttribute(k,attrs[k]);
+ }
+
  parent.appendChild(e);
  return e;
 }
+
 function pos(e){
  let p=board.createSVGPoint();
- p.x=e.clientX;p.y=e.clientY;
- return p.matrixTransform(board.getScreenCTM().inverse());
+ p.x=e.clientX;
+ p.y=e.clientY;
+
+ return p.matrixTransform(
+  board.getScreenCTM().inverse()
+ );
 }
+
 function add(type){
- elements.push({id:next++,type,x:150+(elements.length%5)*180,y:100+Math.floor(elements.length/5)*110});
- selected=elements[elements.length-1].id;
- render();
-}
-function render(){
- nodes.innerHTML='';wireLayer.innerHTML='';
- wires.forEach((w,i)=>{
-  let a=elements.find(n=>n.id===w.a),b=elements.find(n=>n.id===w.b);
-  if(!a||!b)return;
-  let l=svg('line',{x1:a.x,y1:a.y+22,x2:b.x,y2:b.y+22,stroke:w.color,class:'wire'},wireLayer);
-  l.onclick=()=>{selected='w'+i;render()};
+ saveHistory();
+
+ elements.push({
+  id:next++,
+  type,
+  x:150+(elements.length%5)*180,
+  y:100+Math.floor(elements.length/5)*110
  });
+
+ selected=elements[elements.length-1].id;
+
+ render();
+ status.textContent='Добавлен '+type;
+}
+
+function selectNode(id){
+ selected=(selected===id)?null:id;
+
+ render();
+
+ status.textContent=selected===null
+  ?'Выделение снято'
+  :'Прибор выбран';
+}
+
+function render(){
+ nodes.innerHTML='';
+ wireLayer.innerHTML='';
+
+ wires.forEach((w,i)=>{
+  let a=elements.find(n=>n.id===w.a);
+  let b=elements.find(n=>n.id===w.b);
+
+  if(!a||!b)return;
+
+  let l=svg('line',{
+   x1:a.x,
+   y1:a.y+22,
+   x2:b.x,
+   y2:b.y+22,
+   stroke:w.color,
+   class:'wire'+(selected==='w'+i?' selected-wire':'')
+  },wireLayer);
+
+  l.onclick=e=>{
+   e.stopPropagation();
+
+   selected='w'+i;
+   render();
+
+   status.textContent='Выбран провод';
+  };
+ });
+
  elements.forEach(n=>{
-  let g=svg('g',{transform:`translate(${n.x} ${n.y})`,class:'node'+(selected===n.id?' selected':'')},nodes);
-  svg('rect',{x:-48,y:0,width:96,height:44,rx:6},g);
+  let g=svg('g',{
+   transform:`translate(${n.x} ${n.y})`,
+   class:'node'+(selected===n.id?' selected':'')
+  },nodes);
+
+  svg('rect',{
+   x:-48,
+   y:0,
+   width:96,
+   height:44,
+   rx:6
+  },g);
+
   svg('text',{x:0,y:19},g).textContent=n.type;
-  svg('text',{x:0,y:34,'font-size':10},g).textContent=n.type+n.id;
+
+  svg('text',{
+   x:0,
+   y:34,
+   'font-size':10
+  },g).textContent=n.type+n.id;
+
   g.onpointerdown=e=>{
    e.stopPropagation();
-   selected=n.id;
+
    if(wire){
-    if(first===null){first=n.id;status.textContent='Теперь выбери второй элемент'}
-    else if(first!==n.id){
-     wires.push({a:first,b:n.id,color:document.getElementById('color').value});
-     first=null;status.textContent='Провод добавлен';
+    if(first===null){
+     first=n.id;
+     selected=n.id;
+
+     status.textContent='Первый прибор выбран. Теперь нажми на второй.';
     }
-    render();return;
+    else if(first===n.id){
+     first=null;
+     selected=null;
+
+     status.textContent='Выбор соединения сброшен';
+    }
+    else{
+     const exists=wires.some(w=>
+      (w.a===first&&w.b===n.id)||
+      (w.a===n.id&&w.b===first)
+     );
+
+     if(!exists){
+      saveHistory();
+
+      wires.push({
+       a:first,
+       b:n.id,
+       color:document.getElementById('color').value
+      });
+
+      status.textContent='Провод добавлен';
+     }
+     else{
+      status.textContent='Эти приборы уже соединены';
+     }
+
+     first=null;
+     selected=null;
+    }
+
+    render();
+    return;
    }
-   let p=pos(e);drag={id:n.id,dx:p.x-n.x,dy:p.y-n.y};
-   g.setPointerCapture(e.pointerId);render();
+
+   if(!edit){
+    selectNode(n.id);
+    return;
+   }
+
+   selected=n.id;
+
+   const p=pos(e);
+
+   drag={
+    id:n.id,
+    dx:p.x-n.x,
+    dy:p.y-n.y,
+    before:cloneState(),
+    moved:false
+   };
+
+   board.setPointerCapture(e.pointerId);
+   board.focus();
+
+   render();
   };
  });
 }
+
 board.onpointermove=e=>{
  if(!drag)return;
- let p=pos(e),n=elements.find(x=>x.id===drag.id);
- if(n){n.x=p.x-drag.dx;n.y=p.y-drag.dy;render()}
+
+ let p=pos(e);
+ let n=elements.find(x=>x.id===drag.id);
+
+ if(n){
+  const nx=p.x-drag.dx;
+  const ny=p.y-drag.dy;
+
+  if(Math.abs(nx-n.x)+Math.abs(ny-n.y)>0.5){
+   drag.moved=true;
+  }
+
+  n.x=nx;
+  n.y=ny;
+
+  render();
+ }
 };
-board.onpointerup=()=>drag=null;
-function wireMode(){
- wire=!wire;first=null;
- status.textContent=wire?'Выбери два элемента по очереди':'Режим проводов выключен';
+
+function finishDrag(){
+ if(!drag)return;
+
+ if(drag.moved){
+  undoStack.push(drag.before);
+
+  if(undoStack.length>100){
+   undoStack.shift();
+  }
+
+  redoStack=[];
+  updateHistoryButtons();
+ }
+
+ drag=null;
 }
+
+board.onpointerup=finishDrag;
+board.onpointercancel=finishDrag;
+
+board.onclick=e=>{
+ if(e.target===board&&!wire){
+  selected=null;
+  render();
+  status.textContent='Выделение снято';
+ }
+};
+
+function wireMode(){
+ wire=!wire;
+ first=null;
+ selected=null;
+
+ document.getElementById('wireButton').textContent=
+  wire?'Завершить соединение':'Соединить приборы';
+
+ status.textContent=wire
+  ?'Нажми на первый прибор, затем на второй'
+  :'Режим соединения выключен';
+
+ render();
+}
+
+function toggleEdit(){
+ edit=!edit;
+ wire=false;
+ first=null;
+ selected=null;
+
+ document.getElementById('editButton').textContent=
+  edit
+  ?'Выключить режим редактирования'
+  :'Включить режим редактирования';
+
+ document.getElementById('wireButton').textContent='Соединить приборы';
+
+ status.textContent=edit
+  ?'Редактирование включено. Выбери прибор и перетаскивай его.'
+  :'Редактирование выключено';
+
+ render();
+}
+
 function removeSelected(){
+ if(!edit){
+  status.textContent='Сначала включи режим редактирования';
+  return;
+ }
+
+ if(selected===null){
+  status.textContent='Сначала выбери прибор или провод';
+  return;
+ }
+
+ saveHistory();
+
  if(typeof selected==='number'){
   elements=elements.filter(n=>n.id!==selected);
-  wires=wires.filter(w=>w.a!==selected&&w.b!==selected);
- }else if(typeof selected==='string'&&selected[0]==='w'){
+
+  wires=wires.filter(w=>
+   w.a!==selected&&w.b!==selected
+  );
+ }
+ else if(typeof selected==='string'&&selected.startsWith('w')){
   wires.splice(Number(selected.slice(1)),1);
  }
- selected=null;render();
+
+ selected=null;
+ render();
+
+ status.textContent='Выбранный объект удалён';
 }
+
+board.addEventListener('keydown',e=>{
+ if(!edit||typeof selected!=='number')return;
+
+ const n=elements.find(x=>x.id===selected);
+ if(!n)return;
+
+ const step=e.shiftKey?20:5;
+
+ const moves={
+  ArrowLeft:[-step,0],
+  ArrowRight:[step,0],
+  ArrowUp:[0,-step],
+  ArrowDown:[0,step]
+ };
+
+ if(moves[e.key]){
+  e.preventDefault();
+
+  saveHistory();
+
+  n.x+=moves[e.key][0];
+  n.y+=moves[e.key][1];
+
+  render();
+ }
+});
+
 function save(){
- let blob=new Blob([JSON.stringify({elements,wires})],{type:'application/json'});
+ let blob=new Blob([
+  JSON.stringify({elements,wires})
+ ],{type:'application/json'});
+
  let a=document.createElement('a');
+
  a.href=URL.createObjectURL(blob);
- a.download='energocad.json';a.click();
+ a.download='energocad.json';
+ a.click();
+
  URL.revokeObjectURL(a.href);
 }
+
 function loadFile(e){
- let f=e.target.files[0];if(!f)return;
+ let f=e.target.files[0];
+ if(!f)return;
+
  let r=new FileReader();
+
  r.onload=()=>{
   try{
    let d=JSON.parse(r.result);
-   elements=d.elements;wires=d.wires;
+
+   if(!Array.isArray(d.elements)||!Array.isArray(d.wires)){
+    throw new Error('bad file');
+   }
+
+   elements=d.elements;
+   wires=d.wires;
+
    next=Math.max(0,...elements.map(n=>n.id))+1;
-   selected=null;render();status.textContent='Проект открыт';
-  }catch{status.textContent='Ошибка файла'}
+
+   selected=null;
+   first=null;
+   undoStack=[];
+   redoStack=[];
+
+   render();
+   updateHistoryButtons();
+
+   status.textContent='Проект открыт';
+  }
+  catch{
+   status.textContent='Ошибка файла';
+  }
  };
+
  r.readAsText(f);
+ e.target.value='';
 }
+
 render();
+updateHistoryButtons();
 </script>
+
 </body>
 </html>
