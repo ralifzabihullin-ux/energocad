@@ -1,597 +1,412 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>EnergoCAD</title>
 
-<style>
-*{box-sizing:border-box}
-body{
- margin:0;background:#101923;color:#edf4fb;
- font:14px Arial,sans-serif;overflow:hidden
-}
-header{
- height:48px;background:#1b2b3c;padding:8px 12px;
- border-bottom:1px solid #40556b;
- display:flex;align-items:center;justify-content:space-between
-}
-h1{font-size:19px;margin:0}
-#app{height:calc(100dvh - 48px);display:flex;flex-direction:column}
-.toolbar{
- display:flex;gap:5px;padding:6px;background:#192838;
- overflow-x:auto;flex:none
-}
-.group{display:flex;gap:4px;padding-right:7px;border-right:1px solid #52677e}
-button,select,input{
- background:#2a4058;color:white;border:1px solid #526b84;
- border-radius:6px;padding:8px;font-size:12px
-}
-button{min-height:36px;cursor:pointer}
-button.active{background:#075f83;border-color:#45c8ff}
-button:disabled{opacity:.4}
-#layout{display:flex;flex:1;min-height:0}
-#library{
- width:190px;overflow:auto;padding:8px;background:#172536
-}
-#library h3{font-size:12px;color:#a9c5dc;margin:12px 0 5px}
-.devices{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-.devices button{white-space:normal;font-size:11px;min-height:42px}
-#workspace{flex:1;min-width:0;display:flex;flex-direction:column}
-#status{
- padding:6px;background:#142131;color:#b9cfe1;
- font-size:11px;min-height:27px
-}
-#area{flex:1;min-height:0;background:#0c1520}
-#board{
- width:100%;height:100%;display:block;
- background-color:#101b28;
- background-image:radial-gradient(#34485d 1px,transparent 1px);
- background-size:22px 22px;touch-action:none
-}
-.node rect{fill:#263e56;stroke:#8dbde7;stroke-width:2}
-.node.selected rect{stroke:#ffd166;stroke-width:3}
-.node text{fill:white;text-anchor:middle;pointer-events:none}
-.pin{fill:#e6f1fa;stroke:#101b28;stroke-width:2}
-.wire{fill:none;stroke-width:3;cursor:pointer}
-.wire.selected{stroke-width:6}
-#properties{
- max-height:38%;overflow:auto;background:#172536;
- border-top:1px solid #40556b;padding:8px;
- display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:7px
-}
-#properties label{
- display:flex;flex-direction:column;gap:4px;
- font-size:11px;color:#b7c9d8
-}
-#properties input,#properties select{width:100%}
-.wide{grid-column:1/-1}
-.info{font-size:11px;color:#a9bed1}
-.danger{color:#ff6666}
-.good{color:#72dfaa}
-@media(max-width:650px){
- #library{width:112px;padding:5px}
- .devices{grid-template-columns:1fr}
- #library h3{font-size:10px}
- #properties{max-height:42%}
- .toolbar button{white-space:nowrap}
-}
-</style>
-</head>
+/* ===== ДОБАВЛЕНИЕ ПРИБОРОВ ===== */
 
-<body>
-<header>
- <div>
-  <h1>EnergoCAD</h1>
-  <div class="info">Учебный редактор электрических схем</div>
- </div>
- <div id="modeLabel" class="info">Выбор</div>
-</header>
+document.querySelectorAll("[data-add]").forEach(button=>{
+ button.addEventListener("click",()=>{
+  const type=button.dataset.add;
+  if(!library[type]){
+   statusBox.textContent="Неизвестный тип прибора";
+   return;
+  }
+  addDevice(type);
+  statusBox.textContent="Добавлен: "+library[type].name;
+ });
+});
 
-<div id="app">
+/* ===== ПАНЕЛЬ СВОЙСТВ ===== */
 
- <div class="toolbar">
-  <div class="group">
-   <button data-mode="select" class="active">Выбор</button>
-   <button data-mode="move">Перемещение</button>
-   <button data-mode="wire">Провод</button>
-   <button data-mode="delete">Удаление</button>
-  </div>
+function showProperties(){
+ properties.innerHTML="";
 
-  <div class="group">
-   <button id="undo">Назад</button>
-   <button id="redo">Вперёд</button>
-   <button id="test">Проверить</button>
-   <button id="reset">Сброс расчёта</button>
-  </div>
+ const heading=document.createElement("strong");
+ heading.className="wide";
+ heading.textContent="Свойства элемента";
+ properties.appendChild(heading);
 
-  <div class="group">
-   <button id="thermalMode">Тепловизор</button>
-   <button id="clear">Очистить</button>
-  </div>
-
-  <div class="group">
-   <button id="save">Сохранить</button>
-   <button id="open">Открыть</button>
-  </div>
- </div>
-
- <div id="layout">
-
-  <aside id="library">
-
-   <h3>Питание</h3>
-   <div class="devices">
-    <button data-add="source">Источник DC</button>
-    <button data-add="mains">Сеть L1 L2 L3</button>
-    <button data-add="terminal">Клемма</button>
-   </div>
-
-   <h3>Защита</h3>
-   <div class="devices">
-    <button data-add="breaker1">Автомат 1P</button>
-    <button data-add="breaker3">Автомат 3P</button>
-    <button data-add="rcd">УЗО</button>
-    <button data-add="thermal">Тепловое реле</button>
-   </div>
-
-   <h3>Коммутация</h3>
-   <div class="devices">
-    <button data-add="contactor">Контактор</button>
-    <button data-add="relay">Реле</button>
-    <button data-add="buttonNO">Кнопка НО</button>
-    <button data-add="buttonNC">Кнопка НЗ</button>
-    <button data-add="selector">Переключатель</button>
-    <button data-add="limit">Концевик</button>
-   </div>
-
-   <h3>Нагрузка</h3>
-   <div class="devices">
-    <button data-add="resistor">Сопротивление</button>
-    <button data-add="lamp">Лампа</button>
-    <button data-add="motor">Двигатель</button>
-   </div>
-
-   <h3>Преобразование</h3>
-   <div class="devices">
-    <button data-add="transformer">Трансформатор</button>
-    <button data-add="supply">Блок 24 В</button>
-   </div>
-
-  </aside>
-
-  <main id="workspace">
-   <div id="status">
-    Выбери прибор слева или включи режим соединения проводов.
-   </div>
-
-   <div id="area">
-    <svg id="board" viewBox="0 0 1200 800"
-         xmlns="http://www.w3.org/2000/svg"></svg>
-   </div>
-
-   <div id="properties">
-    <strong class="wide">Свойства элемента</strong>
-    <span class="info wide">
-     Нажми на прибор или провод, чтобы открыть его параметры.
-    </span>
-   </div>
-  </main>
-
- </div>
-</div>
-
-<script>
-/* ОСНОВНЫЕ ДАННЫЕ ПРОЕКТА */
-
-const board=document.getElementById("board");
-const statusBox=document.getElementById("status");
-const properties=document.getElementById("properties");
-
-let devices=[];
-let wires=[];
-let selected=null;
-let mode="select";
-let wireStart=null;
-let thermalMode=false;
-let simulation=null;
-let nextId=1;
-
-let undoStack=[];
-let redoStack=[];
-
-/* ЦВЕТА ПРОВОДНИКОВ */
-
-const conductorColors={
- L1:"#ed4545",
- L2:"#f1d447",
- L3:"#38bd72",
- N:"#3999ee",
- PE:"#d5c54a"
-};
-
-/* БИБЛИОТЕКА ПРИБОРОВ */
-
-const library={
-
- source:{
-  name:"Источник DC",
-  pins:["+","-"],
-  width:100,height:65,
-  voltage:24
- },
-
- mains:{
-  name:"Главное питание",
-  pins:["L1","L2","L3","N","PE"],
-  width:125,height:100
- },
-
- terminal:{
-  name:"Клемма",
-  pins:["X1"],
-  width:80,height:50
- },
-
- breaker1:{
-  name:"Автомат 1P",
-  pins:["1","2"],
-  width:95,height:60,
-  state:true,rating:16
- },
-
- breaker3:{
-  name:"Автомат 3P",
-  pins:["1","2","3","4","5","6"],
-  width:110,height:85,
-  state:true,rating:16
- },
-
- rcd:{
-  name:"УЗО",
-  pins:["L1","L2","N","T1","T2","TN"],
-  width:110,height:85,
-  state:true
- },
-
- contactor:{
-  name:"Контактор",
-  pins:["1/L1","2/T1","3/L2","4/T2","5/L3","6/T3","A1","A2","13","14","21","22"],
-  width:125,height:110,
-  state:false
- },
-
- relay:{
-  name:"Реле",
-  pins:["A1","A2","11","12","14"],
-  width:105,height:80,
-  state:false
- },
-
- thermal:{
-  name:"Тепловое реле",
-  pins:["1","2","3","4","5","6","95","96","97","98"],
-  width:125,height:100,
-  state:true,rating:4
- },
-
- buttonNO:{
-  name:"Кнопка НО",
-  pins:["13","14"],
-  width:90,height:55,
-  state:false
- },
-
- buttonNC:{
-  name:"Кнопка НЗ",
-  pins:["21","22"],
-  width:90,height:55,
-  state:true
- },
-
- selector:{
-  name:"Переключатель",
-  pins:["1","2","3","4"],
-  width:100,height:70,
-  state:false
- },
-
- limit:{
-  name:"Концевик",
-  pins:["13","14","21","22"],
-  width:100,height:70,
-  state:false
- },
-
- resistor:{
-  name:"Сопротивление",
-  pins:["A","B"],
-  width:100,height:65,
-  resistance:48
- },
-
- lamp:{
-  name:"Лампа",
-  pins:["A","B"],
-  width:90,height:60,
-  resistance:120
- },
-
- motor:{
-  name:"Двигатель",
-  pins:["U1","V1","W1"],
-  width:110,height:80,
-  resistance:30
- },
-
- transformer:{
-  name:"Трансформатор",
-  pins:["P1","P2","S1","S2"],
-  width:125,height:90,
-  primary:230,
-  secondary:24,
-  power:100
- },
-
- supply:{
-  name:"Блок питания 24 В",
-  pins:["L","N","+24","0V"],
-  width:120,height:85,
-  voltage:24
+ if(!selected){
+  const info=document.createElement("span");
+  info.className="info wide";
+  info.textContent="Выбери прибор или провод";
+  properties.appendChild(info);
+  return;
  }
 
-};
+ if(selected.kind==="device"){
+  const d=devices.find(x=>x.id===selected.id);
+  if(!d)return;
 
-/* СОХРАНЕНИЕ СОСТОЯНИЯ ДЛЯ ОТМЕНЫ */
+  const name=document.createElement("div");
+  name.className="wide";
+  name.textContent=d.name+" №"+d.id;
+  properties.appendChild(name);
 
-function snapshot(){
- undoStack.push(JSON.stringify({
-  devices,wires,nextId
- }));
- if(undoStack.length>50)undoStack.shift();
- redoStack=[];
+  addProperty("Название",d.name,v=>d.name=v);
+
+  addProperty("Положение X",d.x,v=>d.x=Number(v),"number");
+  addProperty("Положение Y",d.y,v=>d.y=Number(v),"number");
+
+  addProperty("Ширина",d.props.width,v=>{
+   d.props.width=Math.max(30,Number(v));
+  },"number");
+
+  addProperty("Высота",d.props.height,v=>{
+   d.props.height=Math.max(25,Number(v));
+  },"number");
+
+  if(d.props.voltage!==undefined){
+   addProperty("Напряжение, В",d.props.voltage,v=>{
+    d.props.voltage=Number(v);
+   },"number");
+  }
+
+  if(d.props.resistance!==undefined){
+   addProperty("Сопротивление, Ом",d.props.resistance,v=>{
+    d.props.resistance=Number(v);
+   },"number");
+  }
+
+  const remove=document.createElement("button");
+  remove.textContent="Удалить прибор";
+  remove.onclick=()=>{
+   snapshot();
+   wires=wires.filter(w=>
+    w.a.device!==d.id&&w.b.device!==d.id
+   );
+   devices=devices.filter(x=>x.id!==d.id);
+   selected=null;
+   render();
+  };
+  properties.appendChild(remove);
+ }
+
+ if(selected.kind==="wire"){
+  const w=wires.find(x=>x.id===selected.id);
+  if(!w)return;
+
+  addProperty("Длина, м",w.length,v=>{
+   w.length=Math.max(0.01,Number(v));
+  },"number");
+
+  addProperty("Сечение, мм²",w.section,v=>{
+   w.section=Math.max(0.01,Number(v));
+  },"number");
+
+  const material=document.createElement("label");
+  material.textContent="Материал";
+  const select=document.createElement("select");
+
+  ["Cu","Al"].forEach(m=>{
+   const option=document.createElement("option");
+   option.value=m;
+   option.textContent=m==="Cu"?"Медь":"Алюминий";
+   select.appendChild(option);
+  });
+
+  select.value=w.material||"Cu";
+  select.onchange=()=>w.material=select.value;
+  material.appendChild(select);
+  properties.appendChild(material);
+
+  const color=document.createElement("label");
+  color.textContent="Цвет провода";
+  const input=document.createElement("input");
+  input.type="color";
+  input.value=w.color||"#b6c9da";
+  input.oninput=()=>{
+   w.color=input.value;
+   drawBoard();
+  };
+  color.appendChild(input);
+  properties.appendChild(color);
+
+  const remove=document.createElement("button");
+  remove.textContent="Удалить провод";
+  remove.onclick=()=>{
+   snapshot();
+   wires=wires.filter(x=>x.id!==w.id);
+   selected=null;
+   render();
+  };
+  properties.appendChild(remove);
+ }
 }
 
-function restoreState(data){
- const d=JSON.parse(data);
- devices=d.devices;
- wires=d.wires;
- nextId=d.nextId;
- selected=null;
- simulation=null;
- render();
+function addProperty(label,value,onChange,type="text"){
+ const wrap=document.createElement("label");
+ wrap.textContent=label;
+ const input=document.createElement("input");
+ input.type=type;
+ input.value=value;
+ input.addEventListener("change",()=>{
+  onChange(input.value);
+  render();
+ });
+ wrap.appendChild(input);
+ properties.appendChild(wrap);
 }
 
-/* ДОБАВЛЕНИЕ ПРИБОРА */
+/* ===== ПЕРЕКЛЮЧЕНИЕ РЕЖИМОВ ===== */
 
-function addDevice(type){
- const model=library[type];
- if(!model)return;
+document.querySelectorAll("[data-mode]").forEach(button=>{
+ button.addEventListener("click",()=>{
+  mode=button.dataset.mode;
+  wireStart=null;
 
- snapshot();
+  document.querySelectorAll("[data-mode]").forEach(b=>
+   b.classList.toggle("active",b===button)
+  );
 
- const device={
-  id:nextId++,
-  type,
-  name:model.name,
-  x:150+Math.random()*250,
-  y:100+Math.random()*200,
-  state:model.state??false,
-  props:{...model}
+  document.getElementById("modeLabel").textContent=button.textContent;
+ });
+});
+
+/* ===== МАСШТАБ И ПЕРЕМЕЩЕНИЕ ХОЛСТА ===== */
+
+let view={x:0,y:0,w:1200,h:800};
+const pointers=new Map();
+let gesture=null;
+let dragDevice=null;
+
+function applyView(){
+ board.setAttribute(
+  "viewBox",
+  `${view.x} ${view.y} ${view.w} ${view.h}`
+ );
+}
+
+function screenToWorld(clientX,clientY){
+ const p=board.createSVGPoint();
+ p.x=clientX;
+ p.y=clientY;
+ return p.matrixTransform(board.getScreenCTM().inverse());
+}
+
+function zoomAt(clientX,clientY,factor){
+ const p=screenToWorld(clientX,clientY);
+ const oldW=view.w;
+ const oldH=view.h;
+
+ const newW=Math.max(180,Math.min(4800,oldW/factor));
+ const newH=newW*oldH/oldW;
+
+ const rx=(p.x-view.x)/oldW;
+ const ry=(p.y-view.y)/oldH;
+
+ view.x=p.x-rx*newW;
+ view.y=p.y-ry*newH;
+ view.w=newW;
+ view.h=newH;
+
+ applyView();
+}
+
+function addZoomControls(){
+ const group=document.createElement("div");
+ group.className="group";
+
+ const minus=document.createElement("button");
+ minus.textContent="−";
+ minus.title="Уменьшить";
+
+ const percent=document.createElement("button");
+ percent.textContent="100%";
+ percent.title="Вернуть исходный масштаб";
+
+ const plus=document.createElement("button");
+ plus.textContent="+";
+ plus.title="Увеличить";
+
+ const fit=document.createElement("button");
+ fit.textContent="По размеру";
+ fit.title="Показать всю схему";
+
+ minus.onclick=()=>zoomAt(
+  board.clientWidth/2+board.getBoundingClientRect().left,
+  board.clientHeight/2+board.getBoundingClientRect().top,
+  0.8
+ );
+
+ plus.onclick=()=>zoomAt(
+  board.clientWidth/2+board.getBoundingClientRect().left,
+  board.clientHeight/2+board.getBoundingClientRect().top,
+  1.25
+ );
+
+ percent.onclick=()=>{
+  view={x:0,y:0,w:1200,h:800};
+  applyView();
  };
 
- devices.push(device);
- selected={kind:"device",id:device.id};
- render();
-}
+ fit.onclick=()=>{
+  if(!devices.length){
+   view={x:0,y:0,w:1200,h:800};
+  }else{
+   const minX=Math.min(...devices.map(d=>d.x))-100;
+   const minY=Math.min(...devices.map(d=>d.y))-100;
+   const maxX=Math.max(...devices.map(d=>d.x+d.props.width))+100;
+   const maxY=Math.max(...devices.map(d=>d.y+d.props.height))+100;
 
-/* КООРДИНАТЫ КЛЕММ */
-
-function pinPosition(device,index){
- const pins=library[device.type].pins;
- const w=device.props.width;
- const h=device.props.height;
-
- if(pins.length<=2){
-  return index===0
-   ?{x:device.x,y:device.y+h/2}
-   :{x:device.x+w,y:device.y+h/2};
- }
-
- const side=index%2===0?0:w;
- const row=Math.floor(index/2);
- const rows=Math.ceil(pins.length/2);
-
- return {
-  x:device.x+side,
-  y:device.y+12+row*(h-24)/Math.max(1,rows-1)
+   view.x=minX;
+   view.y=minY;
+   view.w=Math.max(300,maxX-minX);
+   view.h=Math.max(200,maxY-minY);
+  }
+  applyView();
  };
+
+ group.append(minus,percent,plus,fit);
+ document.querySelector(".toolbar").appendChild(group);
 }
 
-function getPin(ref){
- const d=devices.find(x=>x.id===ref.device);
- if(!d)return null;
- return pinPosition(d,ref.index);
-}
+addZoomControls();
 
-/* ОТРИСОВКА */
+/* ===== УПРАВЛЕНИЕ ПАЛЬЦАМИ ===== */
 
-function render(){
- drawBoard();
- showProperties();
-}
+board.addEventListener("pointerdown",e=>{
+ if(e.pointerType==="mouse"&&e.button!==0)return;
 
-function drawBoard(){
- board.innerHTML="";
+ board.setPointerCapture(e.pointerId);
 
- wires.forEach(wire=>{
-  const a=getPin(wire.a);
-  const b=getPin(wire.b);
-  if(!a||!b)return;
-
-  let color=wire.color||"#b6c9da";
-
-  if(thermalMode&&simulation?.wireData?.[wire.id]){
-   color=temperatureColor(
-    simulation.wireData[wire.id].temperature
-   );
-  }
-
-  const path=document.createElementNS(
-   "http://www.w3.org/2000/svg","path"
-  );
-
-  path.setAttribute(
-   "d",
-   `M${a.x} ${a.y} H${(a.x+b.x)/2} V${b.y} H${b.x}`
-  );
-
-  path.setAttribute("stroke",color);
-  path.setAttribute("class","wire");
-
-  if(selected?.kind==="wire"&&selected.id===wire.id){
-   path.classList.add("selected");
-  }
-
-  path.addEventListener("click",e=>{
-   e.stopPropagation();
-   selectWire(wire.id);
-  });
-
-  board.appendChild(path);
+ pointers.set(e.pointerId,{
+  x:e.clientX,
+  y:e.clientY
  });
 
- devices.forEach(device=>{
-  const group=document.createElementNS(
-   "http://www.w3.org/2000/svg","g"
-  );
+ if(pointers.size===2){
+  const pts=[...pointers.values()];
+  const dx=pts[1].x-pts[0].x;
+  const dy=pts[1].y-pts[0].y;
 
-  group.setAttribute("class","node");
+  gesture={
+   distance:Math.hypot(dx,dy),
+   centerX:(pts[0].x+pts[1].x)/2,
+   centerY:(pts[0].y+pts[1].y)/2,
+   view:{...view}
+  };
 
-  if(selected?.kind==="device"&&selected.id===device.id){
-   group.classList.add("selected");
-  }
-
-  const rect=document.createElementNS(
-   "http://www.w3.org/2000/svg","rect"
-  );
-
-  rect.setAttribute("x",device.x);
-  rect.setAttribute("y",device.y);
-  rect.setAttribute("width",device.props.width);
-  rect.setAttribute("height",device.props.height);
-  rect.setAttribute("rx",7);
-
-  group.appendChild(rect);
-
-  const title=document.createElementNS(
-   "http://www.w3.org/2000/svg","text"
-  );
-
-  title.setAttribute("x",device.x+device.props.width/2);
-  title.setAttribute("y",device.y+23);
-  title.textContent=device.name;
-
-  group.appendChild(title);
-
-  group.addEventListener("click",e=>{
-   e.stopPropagation();
-   selectDevice(device.id);
-  });
-
-  board.appendChild(group);
-
-  library[device.type].pins.forEach((pin,index)=>{
-   const p=pinPosition(device,index);
-
-   const circle=document.createElementNS(
-    "http://www.w3.org/2000/svg","circle"
-   );
-
-   circle.setAttribute("cx",p.x);
-   circle.setAttribute("cy",p.y);
-   circle.setAttribute("r",5);
-   circle.setAttribute("class","pin");
-
-   circle.addEventListener("click",e=>{
-    e.stopPropagation();
-    handlePin(device.id,index);
-   });
-
-   board.appendChild(circle);
-
-   const label=document.createElementNS(
-    "http://www.w3.org/2000/svg","text"
-   );
-
-   label.setAttribute("x",p.x+(p.x===device.x?-8:8));
-   label.setAttribute("y",p.y-7);
-   label.setAttribute("font-size","9");
-   label.setAttribute("text-anchor",p.x===device.x?"end":"start");
-   label.textContent=pin;
-
-   board.appendChild(label);
-  });
- });
-}
-
-/* ВЫБОР */
-
-function selectDevice(id){
- selected={kind:"device",id};
- render();
-}
-
-function selectWire(id){
- selected={kind:"wire",id};
- render();
-}
-
-function handlePin(deviceId,index){
- if(mode!=="wire"){
-  selectDevice(deviceId);
+  dragDevice=null;
   return;
  }
 
- const ref={device:deviceId,index};
+ if(pointers.size>2)return;
 
- if(!wireStart){
-  wireStart=ref;
-  statusBox.textContent="Первая клемма выбрана. Выбери вторую.";
-  return;
+ const target=e.target.closest?.(".node");
+ if(target&&mode==="move"){
+  const deviceGroup=target;
+  const index=[...board.querySelectorAll(".node")].indexOf(deviceGroup);
+  const d=devices[index];
+
+  if(d){
+   const p=screenToWorld(e.clientX,e.clientY);
+   snapshot();
+   dragDevice={
+    id:d.id,
+    dx:p.x-d.x,
+    dy:p.y-d.y
+   };
+  }
+ }else if(!target&&mode==="move"){
+  gesture={
+   pan:true,
+   startX:e.clientX,
+   startY:e.clientY,
+   view:{...view}
+  };
  }
+});
 
- if(wireStart.device===ref.device&&wireStart.index===ref.index){
-  return;
- }
+board.addEventListener("pointermove",e=>{
+ if(!pointers.has(e.pointerId))return;
 
- snapshot();
-
- wires.push({
-  id:nextId++,
-  a:wireStart,
-  b:ref,
-  color:"#b6c9da",
-  length:10,
-  section:1.5,
-  material:"Cu",
-  damaged:false
+ pointers.set(e.pointerId,{
+  x:e.clientX,
+  y:e.clientY
  });
 
- wireStart=null;
- simulation=null;
+ if(pointers.size===2&&gesture){
+  const pts=[...pointers.values()];
+  const dx=pts[1].x-pts[0].x;
+  const dy=pts[1].y-pts[0].y;
 
- statusBox.textContent="Провод добавлен.";
- render();
+  const distance=Math.max(1,Math.hypot(dx,dy));
+  const factor=distance/gesture.distance;
+
+  const rect=board.getBoundingClientRect();
+  const old=gesture.view;
+
+  const centerX=(pts[0].x+pts[1].x)/2;
+  const centerY=(pts[0].y+pts[1].y)/2;
+
+  const worldX=old.x+
+   (gesture.centerX-rect.left)/rect.width*old.w;
+  const worldY=old.y+
+   (gesture.centerY-rect.top)/rect.height*old.h;
+
+  const newW=Math.max(180,Math.min(4800,old.w/factor));
+  const newH=newW*old.h/old.w;
+
+  const rx=(gesture.centerX-rect.left)/rect.width;
+  const ry=(gesture.centerY-rect.top)/rect.height;
+
+  view.w=newW;
+  view.h=newH;
+
+  view.x=worldX-rx*newW+
+   (gesture.centerX-centerX)/rect.width*newW;
+
+  view.y=worldY-ry*newH+
+   (gesture.centerY-centerY)/rect.height*newH;
+
+  applyView();
+  return;
+ }
+
+ if(dragDevice&&pointers.size===1){
+  const d=devices.find(x=>x.id===dragDevice.id);
+  if(!d)return;
+
+  const p=screenToWorld(e.clientX,e.clientY);
+  d.x=p.x-dragDevice.dx;
+  d.y=p.y-dragDevice.dy;
+
+  render();
+  return;
+ }
+
+ if(gesture?.pan&&pointers.size===1){
+  const rect=board.getBoundingClientRect();
+  view.x=gesture.view.x-
+   (e.clientX-gesture.startX)/rect.width*gesture.view.w;
+  view.y=gesture.view.y-
+   (e.clientY-gesture.startY)/rect.height*gesture.view.h;
+  applyView();
+ }
+});
+
+function endPointer(e){
+ pointers.delete(e.pointerId);
+
+ if(pointers.size<2)gesture=null;
+ if(pointers.size===0){
+  dragDevice=null;
+ }
 }
 
-/* ЦВЕТ ТЕМПЕРАТУРЫ */
+board.addEventListener("pointerup",endPointer);
+board.addEventListener("pointercancel",endPointer);
 
-function temperatureColor(t){
- if(t<30)return "#398fe9";
- if(t<50)return "#4ed1c1";
- if(t<70)return "#e6d84c";
- if(t<100)return "#f49b36";
- return "#ff3030";
-}
+/* ===== МАСШТАБИРОВАНИЕ КОЛЁСИКОМ МЫШИ ===== */
+
+board.addEventListener("wheel",e=>{
+ e.preventDefault();
+ const factor=e.deltaY<0?1.12:0.89;
+ zoomAt(e.clientX,e.clientY,factor);
+},{passive:false});
+
+/* ===== ПЕРВЫЙ ЗАПУСК ===== */
+
+applyView();
+render();
 </script>
+</body>
+</html>
