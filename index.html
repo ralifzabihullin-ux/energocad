@@ -1,720 +1,518 @@
 
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>EnergoCAD</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101722;color:#e8eef5;font:14px Arial}
-header{padding:13px 16px;background:#1b2939;border-bottom:1px solid #40536a}
-h1{font-size:22px;margin:0 0 4px}
-main{display:grid;grid-template-columns:245px 1fr;min-height:calc(100vh - 60px)}
-aside{padding:12px;background:#182434;overflow:auto}
-h3{font-size:14px;margin:17px 0 7px;color:#bcd4ea}
-.tools{display:grid;grid-template-columns:1fr 1fr;gap:5px}
-button,select{width:100%;padding:9px 7px;border:1px solid #52677e;border-radius:6px;background:#2a4058;color:white;cursor:pointer;margin:2px 0}
-button:hover{background:#385a7a}
-button.active{background:#126a91;border-color:#55c8ff}
-button:disabled{opacity:.4}
-#area{padding:12px;overflow:auto}
-#board{display:block;width:100%;min-width:760px;height:78vh;min-height:540px;background-color:#111b27;background-image:linear-gradient(#27394b 1px,transparent 1px),linear-gradient(90deg,#27394b 1px,transparent 1px);background-size:25px 25px;border:1px solid #40536a;touch-action:none}
-.node{cursor:grab}
-.node rect.body{fill:#263d55;stroke:#78baff;stroke-width:2}
-.node.selected rect.body{stroke:#ffd166;stroke-width:3}
-.node text{fill:#f3f7fb;text-anchor:middle;pointer-events:none}
-.pin{fill:#dce9f5;stroke:#111b27;stroke-width:1;cursor:crosshair}
-.pin.hot{fill:#fff5a8;stroke:#ffb000;stroke-width:2;filter:drop-shadow(0 0 5px #ffc400)}
-.wire{fill:none;stroke-width:3.5;stroke-linejoin:round;cursor:pointer}
-.wire.selected{stroke-width:6}
-.wire.hot{stroke-width:5;filter:drop-shadow(0 0 5px currentColor)}
-.terminal rect.body{fill:#263b4d;stroke:#9ab3c9}
-.terminal text{font-weight:bold}
-.terminal .pin{r:6}
-#status{line-height:1.45;color:#c9d9e8;background:#111b27;padding:9px;border-radius:6px;min-height:54px}
-.hint{font-size:12px;color:#9eb2c6;line-height:1.4}
-.danger{color:#ff8f8f}
-.volt{color:#ffe18b;font-weight:bold}
+body{margin:0;background:#101a27;color:#edf4fb;font:14px Arial;overflow:hidden}
+header{height:48px;background:#1a293a;padding:8px 12px;border-bottom:1px solid #40566d}
+h1{font-size:19px;margin:0}
+#app{height:calc(100dvh - 48px);display:flex;flex-direction:column}
+.toolbar{display:flex;gap:5px;padding:6px;background:#1b2a3b;overflow-x:auto;flex:none}
+.group{display:flex;gap:4px;padding-right:7px;border-right:1px solid #52677e;flex:none}
+button,select{background:#2a4058;color:white;border:1px solid #526b84;border-radius:7px;padding:9px;font-size:12px;min-height:37px}
+button.active{background:#075f83;border-color:#45c8ff}
+button:disabled{opacity:.35}
+input[type=color]{width:38px;height:37px;padding:2px}
+#layout{display:flex;flex:1;min-height:0}
+#library{width:205px;overflow:auto;padding:8px;background:#172536}
+h3{font-size:12px;color:#a9c5dc;margin:12px 0 5px}
+.devices{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.devices button{white-space:normal;font-size:11px}
+#workspace{flex:1;min-width:0;display:flex;flex-direction:column}
+#mobileDevices{display:none}
+#info{padding:6px;background:#142131;color:#b9cfe1;font-size:11px}
+#area{flex:1;min-height:0;background:#0c1520}
+#board{width:100%;height:100%;display:block;background-color:#101b28;background-image:radial-gradient(#34485d 1px,transparent 1px);background-size:22px 22px;touch-action:none}
+.node rect{fill:#263e56;stroke:#8dbde7;stroke-width:2}
+.node.selected rect{stroke:#ffd166;stroke-width:3}
+.node text{fill:white;text-anchor:middle;pointer-events:none}
+.pin{fill:#e6f1fa;stroke:#101b28;stroke-width:1.5}
+.pin.hot{fill:#fff7a6;stroke:#ffb000;stroke-width:3}
+.wire{fill:none;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+.wire.selected{stroke-width:7}
+.wire.hot{stroke-width:6;filter:drop-shadow(0 0 5px currentColor)}
+#status{padding:7px;background:#19293a;color:#c5d8e9;font-size:11px;min-height:30px}
 @media(max-width:760px){
-main{grid-template-columns:1fr}
-.tools{grid-template-columns:repeat(3,1fr)}
-#board{height:65vh;min-width:700px}
+ #library{display:none}
+ #layout{flex-direction:column}
+ #mobileDevices{display:flex;gap:4px;padding:5px;overflow-x:auto;background:#172536}
+ #mobileDevices button{min-width:75px;white-space:normal;font-size:10px}
+ .toolbar{padding:4px}
+ button,select{font-size:11px;padding:7px}
 }
 </style>
 </head>
 <body>
+<header><h1>EnergoCAD</h1></header>
+<div id="app">
+<nav class="toolbar">
+ <div class="group">
+  <button data-mode="select" class="active">Выбор</button>
+  <button data-mode="move">Перемещение</button>
+  <button data-mode="connect">Провод</button>
+  <button data-mode="erase">Ластик</button>
+ </div>
+ <div class="group">
+  <select id="wireType">
+   <option value="L1">L1 фаза</option>
+   <option value="L2">L2 фаза</option>
+   <option value="L3">L3 фаза</option>
+   <option value="N">N ноль</option>
+   <option value="PE">PE земля</option>
+   <option value="CTRL">Управление</option>
+  </select>
+  <input id="wireColor" type="color" value="#e64b4b">
+  <button id="applyColor">Цвет</button>
+ </div>
+ <div class="group">
+  <button id="undo">Назад</button>
+  <button id="redo">Вперёд</button>
+  <button id="delete">Удалить</button>
+ </div>
+ <div class="group">
+  <button id="smaller">Объект −</button>
+  <button id="larger">Объект +</button>
+  <button id="zoomOut">Поле −</button>
+  <button id="zoomIn">Поле +</button>
+  <button id="zoomFit">100%</button>
+ </div>
+ <div class="group">
+  <button id="test">Проверить</button>
+  <button id="clearLight">Сброс подсветки</button>
+  <button id="reset">Очистить</button>
+ </div>
+ <div class="group">
+  <button id="save">Сохранить</button>
+  <button id="open">Открыть</button>
+  <input id="file" type="file" accept=".json" hidden>
+ </div>
+</nav>
 
-<header>
-<h1>EnergoCAD</h1>
-<div>Учебный редактор промышленных электрических схем</div>
-</header>
-
-<main>
-<aside>
-
-<h3>Главное питание</h3>
-<div class="tools">
-<button onclick="add('L1')">L1 · фаза</button>
-<button onclick="add('L2')">L2 · фаза</button>
-<button onclick="add('L3')">L3 · фаза</button>
-<button onclick="add('N')">N · ноль</button>
-<button onclick="add('PE')">PE · земля</button>
+<div id="mobileDevices">
+ <button data-add="L1">L1</button><button data-add="L2">L2</button>
+ <button data-add="L3">L3</button><button data-add="N">N</button>
+ <button data-add="PE">PE</button><button data-add="QF3">QF 3P</button>
+ <button data-add="QF4">QF 4P</button><button data-add="KM">KM</button>
+ <button data-add="FR">FR</button><button data-add="M">Двигатель</button>
+ <button data-add="SB_NO">SB НО</button><button data-add="SB_NC">SB НЗ</button>
+ <button data-add="HL">Лампа</button><button data-add="XT">Клемма</button>
 </div>
 
-<h3>Приборы</h3>
-<div class="tools">
-<button onclick="add('QF')">QF Автомат</button>
-<button onclick="add('KM')">KM Контактор</button>
-<button onclick="add('KT')">KT Реле времени</button>
-<button onclick="add('KA')">KA Реле</button>
-<button onclick="add('FR')">FR Тепловое</button>
-<button onclick="add('M')">M Двигатель</button>
-<button onclick="add('HL')">HL Лампа</button>
-<button onclick="add('SB НО')">SB НО</button>
-<button onclick="add('SB НЗ')">SB НЗ</button>
-<button onclick="add('SA')">SA Выключатель</button>
-<button onclick="add('FU')">FU Предохранитель</button>
-<button onclick="add('XT')">XT Клемма</button>
-</div>
-
-<h3>Цвет провода</h3>
-<select id="color">
-<option value="#e64b4b">L1 — красный</option>
-<option value="#e6c84f">L2 — жёлтый</option>
-<option value="#4b8de0">L3 — синий</option>
-<option value="#f4f4f4">N — белый</option>
-<option value="#52bd78">PE — зелёный</option>
-<option value="#bd83e6">Управление — фиолетовый</option>
-</select>
-
-<button id="wireBtn" onclick="wireMode()">Соединить контакты</button>
-<button id="editBtn" onclick="toggleEdit()">Режим перемещения: выкл.</button>
-
-<h3>Симуляция</h3>
-<button onclick="simulate()">Проверить учебную схему</button>
-<button onclick="clearPower()">Сбросить подсветку</button>
-
-<h3>Редактирование</h3>
-<div class="tools">
-<button onclick="undo()">← Назад</button>
-<button onclick="redo()">Вперёд →</button>
-</div>
-<button onclick="removeSelected()">Удалить выбранное</button>
-
-<h3>Проект</h3>
-<button onclick="save()">Сохранить JSON</button>
-<button onclick="document.getElementById('file').click()">Открыть JSON</button>
-<input id="file" type="file" accept=".json" hidden onchange="loadFile(event)">
-
-<p id="status">
-Добавь главные клеммы питания. В режиме соединения нажимай на контакты по очереди.
-</p>
-
-<p class="hint">
-К одному контакту можно подключить несколько проводов.
-</p>
-
-<p class="hint">
-Учебная модель: L1/L2/L3 относительно N — 220 В; между фазами — 380 В. PE — защитный проводник, не рабочий ноль.
-</p>
-
-<div id="voltage" class="hint">
-Напряжение: симуляция ещё не запускалась.
-</div>
-
+<div id="layout">
+<aside id="library">
+ <h3>Питание</h3>
+ <div class="devices">
+  <button data-add="L1">L1 фаза</button><button data-add="L2">L2 фаза</button>
+  <button data-add="L3">L3 фаза</button><button data-add="N">N ноль</button>
+  <button data-add="PE">PE земля</button>
+ </div>
+ <h3>Автоматы и защита</h3>
+ <div class="devices">
+  <button data-add="QF1">QF 1P</button><button data-add="QF2">QF 2P</button>
+  <button data-add="QF3">QF 3P</button><button data-add="QF4">QF 4P</button>
+  <button data-add="FU">Предохранитель</button><button data-add="RCD4">УЗО 4P</button>
+ </div>
+ <h3>Управление</h3>
+ <div class="devices">
+  <button data-add="KM">Контактор</button><button data-add="KT">Реле времени</button>
+  <button data-add="KA">Реле</button><button data-add="FR">Тепловое</button>
+  <button data-add="SB_NO">SB НО</button><button data-add="SB_NC">SB НЗ</button>
+  <button data-add="SA">Переключатель</button>
+ </div>
+ <h3>Нагрузка</h3>
+ <div class="devices">
+  <button data-add="M">Двигатель</button><button data-add="HL">Лампа</button>
+  <button data-add="XT">Клемма</button><button data-add="BELL">Звонок</button>
+  <button data-add="COIL">Катушка</button><button data-add="LOAD">Нагрузка</button>
+ </div>
 </aside>
 
-<div id="area">
-<svg id="board" viewBox="0 0 1200 800">
-<g id="wires"></g>
-<g id="nodes"></g>
-</svg>
+<section id="workspace">
+ <div id="info">
+  <span id="modeText">Режим: выбор</span> ·
+  <span id="selectionText">Ничего не выбрано</span> ·
+  <span id="voltage">Симуляция не запущена</span>
+ </div>
+ <div id="area">
+  <svg id="board" viewBox="0 0 1400 900">
+   <g id="wires"></g><g id="nodes"></g>
+  </svg>
+ </div>
+ <div id="status">Выбери прибор. Для соединения включи режим «Провод».</div>
+</section>
 </div>
-</main>
+</div>
 
 <script>
+const NS='http://www.w3.org/2000/svg';
+const board=document.getElementById('board');
+const nodeLayer=document.getElementById('nodes');
+const wireLayer=document.getElementById('wires');
+
+const labels={
+ QF1:'QF 1P',QF2:'QF 2P',QF3:'QF 3P',QF4:'QF 4P',
+ RCD4:'УЗО 4P',FU:'FU',KM:'KM',KT:'KT',KA:'KA',FR:'FR',
+ M:'M',HL:'HL',SB_NO:'SB НО',SB_NC:'SB НЗ',SA:'SA',
+ XT:'XT',BELL:'Звонок',COIL:'Катушка',LOAD:'Нагрузка',
+ L1:'L1',L2:'L2',L3:'L3',N:'N',PE:'PE'
+};
+
+const palette={
+ L1:'#e64b4b',L2:'#e6c84f',L3:'#4b8de0',
+ N:'#f4f4f4',PE:'#52bd78',CTRL:'#bd83e6'
+};
+
 let elements=[];
 let wires=[];
-let next=1;
+let nextId=1;
 let selected=null;
-let wireModeOn=false;
+let mode='select';
 let firstPin=null;
-let edit=false;
 let drag=null;
 let undoStack=[];
 let redoStack=[];
 let powered=false;
-let shorted=false;
+let zoom=1;
 
-const board=document.getElementById('board');
-const nodes=document.getElementById('nodes');
-const wireLayer=document.getElementById('wires');
-const status=document.getElementById('status');
-const ns='http://www.w3.org/2000/svg';
-
-const colors={
- L1:'#e64b4b',
- L2:'#e6c84f',
- L3:'#4b8de0',
- N:'#f4f4f4',
- PE:'#52bd78'
-};
-
-function pinsFor(t){
- if(['L1','L2','L3','N','PE'].includes(t))
-  return [{id:'p',x:0,y:24}];
-
- if(t==='M')
-  return [
-   {id:'U',x:-48,y:22},
-   {id:'V',x:48,y:22},
-   {id:'W',x:0,y:48}
-  ];
-
- if(t==='XT')
-  return [
-   {id:'1',x:-48,y:22},
-   {id:'2',x:48,y:22}
-  ];
-
- return [
-  {id:'1',x:-48,y:22},
-  {id:'2',x:48,y:22}
- ];
-}
-
-function snap(){
- return JSON.parse(JSON.stringify({
-  elements,wires,next
- }));
-}
-
-function history(){
- undoStack.push(snap());
- if(undoStack.length>80)undoStack.shift();
+function say(s){document.getElementById('status').textContent=s}
+function snapshot(){return JSON.parse(JSON.stringify({elements,wires,nextId}))}
+function checkpoint(){
+ undoStack.push(snapshot());
+ if(undoStack.length>100)undoStack.shift();
  redoStack=[];
+ updateHistory();
 }
-
+function updateHistory(){
+ document.getElementById('undo').disabled=!undoStack.length;
+ document.getElementById('redo').disabled=!redoStack.length;
+}
 function restore(s){
- elements=s.elements;
- wires=s.wires;
- next=s.next;
- selected=null;
- firstPin=null;
- powered=false;
- render();
+ elements=s.elements;wires=s.wires;nextId=s.nextId;
+ selected=null;firstPin=null;powered=false;render();
 }
-
 function undo(){
  if(!undoStack.length)return;
- redoStack.push(snap());
- restore(undoStack.pop());
- status.textContent='Действие отменено';
+ redoStack.push(snapshot());restore(undoStack.pop());say('Действие отменено');
 }
-
 function redo(){
  if(!redoStack.length)return;
- undoStack.push(snap());
- restore(redoStack.pop());
- status.textContent='Действие возвращено';
+ undoStack.push(snapshot());restore(redoStack.pop());say('Действие возвращено');
+}
+function svg(tag,attrs,parent){
+ const e=document.createElementNS(NS,tag);
+ Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));
+ parent.appendChild(e);return e;
+}
+function point(ev){
+ const p=board.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;
+ return p.matrixTransform(board.getScreenCTM().inverse());
+}
+function isSupply(t){return ['L1','L2','L3','N','PE'].includes(t)}
+
+function pins(t){
+ if(isSupply(t))return [{id:'p',x:0,y:28}];
+ if(['QF1','QF2','FU','SA','SB_NO','SB_NC','XT','COIL','LOAD','BELL','HL'].includes(t))
+  return [{id:'1',x:-34,y:25},{id:'2',x:34,y:25}];
+ if(t==='QF3')
+  return [
+   {id:'1L1',x:-43,y:17},{id:'1L2',x:0,y:17},{id:'1L3',x:43,y:17},
+   {id:'2T1',x:-43,y:57},{id:'2T2',x:0,y:57},{id:'2T3',x:43,y:57}
+  ];
+ if(t==='QF4'||t==='RCD4')
+  return [
+   {id:'1L1',x:-48,y:17},{id:'1L2',x:-16,y:17},
+   {id:'1L3',x:16,y:17},{id:'1N',x:48,y:17},
+   {id:'2T1',x:-48,y:57},{id:'2T2',x:-16,y:57},
+   {id:'2T3',x:16,y:57},{id:'2N',x:48,y:57}
+  ];
+ if(t==='M')return [{id:'U',x:-40,y:40},{id:'V',x:0,y:40},{id:'W',x:40,y:40}];
+ if(t==='KM'||t==='FR'){
+  let p=[
+   {id:'1L1',x:-44,y:15},{id:'3L2',x:0,y:15},{id:'5L3',x:44,y:15},
+   {id:'2T1',x:-44,y:55},{id:'4T2',x:0,y:55},{id:'6T3',x:44,y:55}
+  ];
+  if(t==='KM')p.push({id:'A1',x:-44,y:78},{id:'A2',x:44,y:78});
+  return p;
+ }
+ if(t==='KT'||t==='KA')
+  return [{id:'A1',x:-34,y:22},{id:'A2',x:34,y:22},{id:'13',x:-34,y:56},{id:'14',x:34,y:56}];
+ return [{id:'1',x:-34,y:25},{id:'2',x:34,y:25}];
 }
 
-function el(tag,attrs,parent){
- let e=document.createElementNS(ns,tag);
- Object.entries(attrs).forEach(([k,v])=>
-  e.setAttribute(k,v)
- );
- parent.appendChild(e);
- return e;
-}
-
-function point(e){
- let q=board.createSVGPoint();
- q.x=e.clientX;
- q.y=e.clientY;
- return q.matrixTransform(
-  board.getScreenCTM().inverse()
- );
-}
-
-function add(type){
- history();
-
+function add(t){
+ checkpoint();
  let i=elements.length;
-
- let n={
-  id:next++,
-  type,
-  x:130+(i%5)*190,
-  y:100+Math.floor(i/5)*115
- };
-
- elements.push(n);
- selected=n.id;
- powered=false;
-
- render();
- status.textContent='Добавлено: '+type;
+ let n={id:nextId++,type:t,x:250+(i%4)*220,y:160+Math.floor(i/4)*145,scale:1};
+ elements.push(n);selected=n.id;powered=false;render();
+ say('Добавлен '+(labels[t]||t));
 }
-
-function pinKey(id,p){
- return id+':'+p;
-}
-
 function pinPos(n,p){
- let z=pinsFor(n.type).find(x=>x.id===p);
- return {
-  x:n.x+z.x,
-  y:n.y+z.y
- };
+ let d=pins(n.type).find(x=>x.id===p);
+ return {x:n.x+d.x*n.scale,y:n.y+d.y*n.scale};
 }
 
 function render(){
- nodes.innerHTML='';
- wireLayer.innerHTML='';
-
+ nodeLayer.innerHTML='';wireLayer.innerHTML='';
  wires.forEach((w,i)=>{
-  let a=elements.find(n=>n.id===w.a);
-  let b=elements.find(n=>n.id===w.b);
-
+  let a=elements.find(n=>n.id===w.a),b=elements.find(n=>n.id===w.b);
   if(!a||!b)return;
-
-  let A=pinPos(a,w.ap);
-  let B=pinPos(b,w.bp);
-  let mx=(A.x+B.x)/2;
-
-  let path=el('path',{
-   d:'M '+A.x+' '+A.y+
-     ' L '+mx+' '+A.y+
-     ' L '+mx+' '+B.y+
-     ' L '+B.x+' '+B.y,
+  let A=pinPos(a,w.ap),B=pinPos(b,w.bp),m=(A.x+B.x)/2;
+  let path=svg('path',{
+   d:'M'+A.x+' '+A.y+' L'+m+' '+A.y+' L'+m+' '+B.y+' L'+B.x+' '+B.y,
    stroke:w.color,
-   class:'wire'+
-    (w.hot?' hot':'')+
-    (selected==='w'+i?' selected':'')
+   class:'wire'+(w.hot?' hot':'')+(selected==='w'+i?' selected':'')
   },wireLayer);
-
-  path.addEventListener('click',e=>{
-   e.stopPropagation();
-   selected='w'+i;
-   render();
-   status.textContent='Выбран провод';
+  path.addEventListener('pointerdown',ev=>{
+   ev.stopPropagation();
+   if(mode==='erase'){removeWire(i);return}
+   selected='w'+i;render();say('Провод выбран');
   });
  });
 
  elements.forEach(n=>{
-  let isT=!!colors[n.type];
+  let t=n.type,s=isSupply(t);
+  let three=['QF3','QF4','RCD4','KM','FR'].includes(t);
+  let width=s?78:three?132:108,height=s?50:three?100:72;
+  let g=svg('g',{
+   transform:'translate('+n.x+' '+n.y+') scale('+n.scale+')',
+   class:'node'+(selected===n.id?' selected':'')
+  },nodeLayer);
 
-  let g=el('g',{
-   transform:'translate('+n.x+' '+n.y+')',
-   class:'node'+
-    (selected===n.id?' selected':'')+
-    (isT?' terminal':'')
-  },nodes);
-
-  let width=isT?74:104;
-  let height=isT?48:54;
-
-  el('rect',{
-   class:'body',
-   x:-width/2,
-   y:0,
-   width,
-   height,
-   rx:isT?5:8
+  svg('rect',{
+   x:-width/2,y:-height/2,width,height,rx:s?5:8
   },g);
+  let title=svg('text',{x:0,y:s?5:-7,'font-size':s?18:15,'font-weight':'bold'},g);
+  title.textContent=labels[t]||t;
+  if(!s){
+   let sub=svg('text',{x:0,y:13,'font-size':9},g);
+   sub.textContent='#'+n.id;
+  }
 
-  el('text',{
-   x:0,
-   y:isT?19:22,
-   'font-size':isT?15:15
-  },g).textContent=n.type;
+  if(three){
+   let count=(t==='QF4'||t==='RCD4')?4:3;
+   for(let j=0;j<count;j++){
+    let x=count===4?-48+j*32:-43+j*43;
+    svg('line',{x1:x,y1:-25,x2:x,y2:23,stroke:'#b9d6ec','stroke-width':2},g);
+   }
+  }
 
-  el('text',{
-   x:0,
-   y:isT?36:41,
-   'font-size':10
-  },g).textContent=isT?'ПИТАНИЕ':'-'+n.id;
-
-  pinsFor(n.type).forEach(p=>{
-   let connected=wires.some(w=>
-    (w.a===n.id&&w.ap===p.id)||
-    (w.b===n.id&&w.bp===p.id)
-   );
-
-   let c=el('circle',{
-    class:'pin'+
-     (powered&&connected?' hot':''),
-    cx:p.x,
-    cy:p.y,
-    r:isT?6:5
+  pins(t).forEach(p=>{
+   let connected=wires.some(z=>(z.a===n.id&&z.ap===p.id)||(z.b===n.id&&z.bp===p.id));
+   let c=svg('circle',{
+    class:'pin'+(powered&&connected?' hot':''),
+    cx:p.x,cy:p.y,r:5.5
    },g);
-
-   let t=el('title',{},c);
-   t.textContent='Контакт '+p.id+
-    '. Можно подключить несколько проводов.';
-
-   c.addEventListener('pointerdown',e=>{
-    e.stopPropagation();
-
-    if(wireModeOn){
-     choosePin(n.id,p.id);
-     return;
-    }
-
-    if(edit){
-     selected=n.id;
-     let q=point(e);
-
-     drag={
-      id:n.id,
-      dx:q.x-n.x,
-      dy:q.y-n.y,
-      moved:false
-     };
-
-     board.setPointerCapture(e.pointerId);
-     render();
-    }else{
-     selected=n.id;
-     render();
-     status.textContent='Выбран '+n.type+'.';
-    }
+   svg('title',{},c).textContent='Контакт '+p.id;
+   c.addEventListener('pointerdown',ev=>{
+    ev.stopPropagation();handlePin(n.id,p.id,ev);
    });
   });
 
-  g.addEventListener('pointerdown',e=>{
-   if(e.target.classList.contains('pin'))return;
-   e.stopPropagation();
-
-   if(wireModeOn)return;
-
-   if(edit){
-    selected=n.id;
-    let q=point(e);
-
-    drag={
-     id:n.id,
-     dx:q.x-n.x,
-     dy:q.y-n.y,
-     moved:false
-    };
-
-    board.setPointerCapture(e.pointerId);
-    render();
-   }else{
-    selected=selected===n.id?null:n.id;
-    render();
-   }
+  g.addEventListener('pointerdown',ev=>{
+   if(ev.target.classList.contains('pin'))return;
+   ev.stopPropagation();handleObject(n,ev);
   });
  });
+ updateHistory();
+ document.getElementById('selectionText').textContent=
+  selected===null?'Ничего не выбрано':
+  typeof selected==='number'?'Прибор выбран':'Провод выбран';
 }
 
-function choosePin(id,p){
- if(!firstPin){
-  firstPin={id,p};
-  status.textContent=
-   'Первый контакт выбран. Теперь нажми на контакт второго прибора.';
+function handlePin(id,p,ev){
+ if(mode==='connect'){connectPin(id,p);return}
+ if(mode==='erase'){
+  let i=wires.findIndex(w=>(w.a===id&&w.ap===p)||(w.b===id&&w.bp===p));
+  if(i>=0)removeWire(i);
   return;
  }
-
- if(firstPin.id===id&&firstPin.p===p){
-  firstPin=null;
-  status.textContent='Выбор контакта сброшен';
-  return;
- }
-
- let exists=wires.some(w=>
-  (w.a===firstPin.id&&w.ap===firstPin.p&&
-   w.b===id&&w.bp===p)||
-  (w.b===firstPin.id&&w.bp===firstPin.p&&
-   w.a===id&&w.ap===firstPin.p)
+ if(mode==='move')startDrag(id,ev);
+ else{selected=id;render()}
+}
+function handleObject(n,ev){
+ if(mode==='erase'){removeElement(n.id);return}
+ if(mode==='move'){startDrag(n.id,ev);return}
+ selected=n.id;render();
+}
+function startDrag(id,ev){
+ checkpoint();selected=id;
+ let q=point(ev),n=elements.find(x=>x.id===id);
+ drag={id,dx:q.x-n.x,dy:q.y-n.y};
+ board.setPointerCapture(ev.pointerId);
+ render();say('Перетаскивай объект');
+}
+function connectPin(id,p){
+ if(!firstPin){firstPin={id,p};say('Первый контакт выбран. Нажми второй.');return}
+ if(firstPin.id===id&&firstPin.p===p){firstPin=null;say('Выбор сброшен');return}
+ let duplicate=wires.some(w=>
+  (w.a===firstPin.id&&w.ap===firstPin.p&&w.b===id&&w.bp===p)||
+  (w.a===id&&w.ap===p&&w.b===firstPin.id&&w.bp===firstPin.p)
  );
-
- if(!exists){
-  history();
-
+ if(!duplicate){
+  checkpoint();
+  let type=document.getElementById('wireType').value;
   wires.push({
-   a:firstPin.id,
-   ap:firstPin.p,
-   b:id,
-   bp:p,
-   color:document.getElementById('color').value,
-   hot:false
+   a:firstPin.id,ap:firstPin.p,b:id,bp:p,type,
+   color:document.getElementById('wireColor').value,hot:false
   });
-
-  powered=false;
-
-  status.textContent=
-   'Провод подключён. Можно снова выбрать контакт и сделать ответвление.';
- }else{
-  status.textContent='Такой провод уже есть.';
- }
-
- firstPin=null;
- render();
+  powered=false;say('Провод подключён. Можно сделать ответвление.');
+ }else say('Такой провод уже есть');
+ firstPin=null;render();
 }
-
-let snapBeforeDrag=null;
-
-board.addEventListener('pointerdown',()=>{
- if(edit)snapBeforeDrag=snap();
-});
-
-board.addEventListener('pointermove',e=>{
+board.addEventListener('pointermove',ev=>{
  if(!drag)return;
-
- let q=point(e);
- let n=elements.find(x=>x.id===drag.id);
-
- if(!n)return;
-
- if(
-  Math.abs(n.x-(q.x-drag.dx))+
-  Math.abs(n.y-(q.y-drag.dy))>1
- )drag.moved=true;
-
- n.x=q.x-drag.dx;
- n.y=q.y-drag.dy;
-
- render();
+ let q=point(ev),n=elements.find(x=>x.id===drag.id);
+ if(n){n.x=q.x-drag.dx;n.y=q.y-drag.dy;render()}
+});
+board.addEventListener('pointerup',()=>{if(drag){drag=null;say('Объект перемещён')}});
+board.addEventListener('pointercancel',()=>drag=null);
+board.addEventListener('pointerdown',ev=>{
+ if(ev.target===board&&mode==='select'){selected=null;render()}
 });
 
-board.addEventListener('pointerup',()=>{
- if(drag&&drag.moved){
-  undoStack.push(snapBeforeDrag);
-  redoStack=[];
- }
- drag=null;
-});
-
-board.addEventListener('pointercancel',()=>{
- drag=null;
-});
-
-function wireMode(){
- wireModeOn=!wireModeOn;
- firstPin=null;
-
- document.getElementById('wireBtn')
-  .classList.toggle('active',wireModeOn);
-
- document.getElementById('wireBtn').textContent=
-  wireModeOn?
-  'Завершить соединение':
-  'Соединить контакты';
-
- status.textContent=wireModeOn?
-  'Нажми на первый контакт, затем на второй.':
-  'Режим соединения выключен.';
+function removeWire(i){
+ checkpoint();wires.splice(i,1);selected=null;powered=false;render();say('Провод удалён');
 }
-
-function toggleEdit(){
- edit=!edit;
- wireModeOn=false;
- firstPin=null;
-
- document.getElementById('editBtn')
-  .classList.toggle('active',edit);
-
- document.getElementById('editBtn').textContent=
-  'Режим перемещения: '+(edit?'вкл.':'выкл.');
-
- document.getElementById('wireBtn')
-  .classList.remove('active');
-
- document.getElementById('wireBtn').textContent=
-  'Соединить контакты';
-
- status.textContent=edit?
-  'Перетаскивай приборы или клеммы.':
-  'Перемещение выключено.';
+function removeElement(id){
+ checkpoint();elements=elements.filter(n=>n.id!==id);
+ wires=wires.filter(w=>w.a!==id&&w.b!==id);
+ selected=null;powered=false;render();say('Прибор и его провода удалены');
 }
-
 function removeSelected(){
- if(selected===null){
-  status.textContent='Сначала выбери объект или провод.';
-  return;
- }
-
- history();
-
- if(typeof selected==='number'){
-  elements=elements.filter(n=>n.id!==selected);
-
-  wires=wires.filter(w=>
-   w.a!==selected&&w.b!==selected
-  );
- }else if(String(selected).startsWith('w')){
-  wires.splice(Number(String(selected).slice(1)),1);
- }
-
- selected=null;
- powered=false;
-
- render();
- status.textContent='Объект удалён вместе с его проводами.';
+ if(selected===null){say('Сначала выбери объект');return}
+ if(typeof selected==='number')removeElement(selected);
+ else removeWire(Number(selected.slice(1)));
 }
+function setMode(m){
+ mode=m;firstPin=null;
+ document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));
+ let names={select:'выбор',move:'перемещение',connect:'соединение проводов',erase:'удаление'};
+ document.getElementById('modeText').textContent='Режим: '+names[m];
+ say(({select:'Нажми объект для выбора.',move:'Перетаскивай прибор.',connect:'Нажми два контакта по очереди.',erase:'Нажми прибор или провод для удаления.'})[m]);
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>add(b.dataset.add));
+document.getElementById('undo').onclick=undo;
+document.getElementById('redo').onclick=redo;
+document.getElementById('delete').onclick=removeSelected;
 
-function components(){
- let parent=new Map();
+function resizeObject(f){
+ if(typeof selected!=='number'){say('Сначала выбери прибор');return}
+ let n=elements.find(x=>x.id===selected);
+ if(!n)return;
+ checkpoint();n.scale=Math.max(.55,Math.min(2.3,n.scale*f));render();
+ say('Размер объекта изменён');
+}
+document.getElementById('larger').onclick=()=>resizeObject(1.15);
+document.getElementById('smaller').onclick=()=>resizeObject(.87);
 
+function setZoom(z){
+ zoom=Math.max(.45,Math.min(2.5,z));
+ let w=1400/zoom,h=900/zoom;
+ board.setAttribute('viewBox',((1400-w)/2)+' '+((900-h)/2)+' '+w+' '+h);
+ document.getElementById('zoomLabel').textContent=Math.round(zoom*100)+'%';
+}
+document.getElementById('zoomIn').onclick=()=>setZoom(zoom*1.2);
+document.getElementById('zoomOut').onclick=()=>setZoom(zoom/1.2);
+document.getElementById('zoomFit').onclick=()=>{zoom=1;board.setAttribute('viewBox','0 0 1400 900');document.getElementById('zoomLabel').textContent='100%'};
+
+document.getElementById('wireType').onchange=e=>{
+ document.getElementById('wireColor').value=palette[e.target.value]||'#ff9b42';
+};
+document.getElementById('applyColor').onclick=()=>{
+ if(typeof selected!=='string'||!selected.startsWith('w')){say('Выбери провод');return}
+ let i=Number(selected.slice(1));
+ if(!wires[i])return;
+ checkpoint();wires[i].color=document.getElementById('wireColor').value;
+ wires[i].type=document.getElementById('wireType').value;
+ render();say('Цвет провода изменён');
+};
+
+function unionFind(){
+ let par=new Map();
  function root(x){
-  if(!parent.has(x))parent.set(x,x);
-
-  let p=parent.get(x);
-
-  if(p!==x){
-   p=root(p);
-   parent.set(x,p);
-  }
-
+  if(!par.has(x))par.set(x,x);
+  let p=par.get(x);
+  if(p!==x){p=root(p);par.set(x,p)}
   return p;
  }
-
- function join(a,b){
-  let x=root(a);
-  let y=root(b);
-
-  if(x!==y)parent.set(x,y);
- }
-
- wires.forEach(w=>
-  join(
-   pinKey(w.a,w.ap),
-   pinKey(w.b,w.bp)
-  )
- );
-
- return {root};
+ function join(a,b){let x=root(a),y=root(b);if(x!==y)par.set(x,y)}
+ wires.forEach(w=>join(w.a+':'+w.ap,w.b+':'+w.bp));
+ return root;
 }
-
 function simulate(){
- let {root}=components();
- let sources={};
-
- elements
-  .filter(n=>colors[n.type])
-  .forEach(n=>{
-   let k=root(pinKey(n.id,'p'));
-
-   let v=
-    n.type==='N'?0:
-    n.type==='PE'?null:
-    n.type==='L1'?220:
-    n.type==='L2'?220:
-    n.type==='L3'?220:null;
-
-   if(v!==null){
-    if(!sources[k])sources[k]=[];
-    sources[k].push(n.type);
-   }
-  });
-
- let bad=[];
-
- Object.entries(sources).forEach(([k,v])=>{
-  let phases=v.filter(x=>x.startsWith('L'));
-  if(phases.length>1)bad.push(phases);
+ let root=unionFind(),groups=new Map();
+ elements.filter(n=>isSupply(n.type)).forEach(n=>{
+  let k=root(n.id+':p);
+  if(!groups.has(k))groups.set(k,[]);
+  groups.get(k).push(n.type);
  });
-
- shorted=bad.length>0;
- powered=!shorted;
-
+ let bad=false,live=new Set();
+ for(let [k,types] of groups){
+  if(types.filter(t=>['L1','L2','L3'].includes(t)).length>1)bad=true;
+  if(types.some(t=>['L1','L2','L3'].includes(t)))live.add(k);
+ }
+ powered=!bad;
  wires.forEach(w=>{
-  let ra=root(pinKey(w.a,w.ap));
-  let rb=root(pinKey(w.b,w.bp));
-
-  w.hot=powered&&
-   !!(sources[ra]||sources[rb]);
+  w.hot=powered&&(live.has(root(w.a+':'+w.ap))||live.has(root(w.b+':'+w.bp)));
  });
-
  render();
-
- let lines=
-  'L1–N: 220 В · L2–N: 220 В · L3–N: 220 В<br>'+
-  'L1–L2: 380 В · L2–L3: 380 В · L1–L3: 380 В';
-
- document.getElementById('voltage').innerHTML=
-  lines+
-  (shorted?
-   '<p class="danger">Обнаружено соединение разных фаз. Учебная модель отключена.</p>':
-   '<p class="volt">Учебные номиналы заданы. Подсветка показывает подключённые к источнику участки.</p>'
-  );
-
- status.textContent=shorted?
-  'Ошибка: разные фазы объединены проводами. Проверь соединения.':
-  'Проверка выполнена. Это упрощённая учебная модель.';
+ document.getElementById('voltage').textContent=bad?
+  'Обнаружено объединение фаз':
+  'Фаза–N: 220 В · между фазами: 380 В';
+ say(bad?'Обнаружено объединение разных фаз в учебной модели.':'Учебная проверка завершена. Подсветка показывает связь с фазным источником.');
 }
-
-function clearPower(){
- powered=false;
- shorted=false;
-
- wires.forEach(w=>w.hot=false);
-
- render();
-
- document.getElementById('voltage').textContent=
-  'Подсветка сброшена.';
-
- status.textContent='Симуляция остановлена.';
-}
-
-function save(){
- let blob=new Blob([
-  JSON.stringify({elements,wires,next},null,2)
- ],{type:'application/json'});
-
- let a=document.createElement('a');
-
- a.href=URL.createObjectURL(blob);
- a.download='energocad.json';
- a.click();
-
- URL.revokeObjectURL(a.href);
-}
-
-function loadFile(e){
- let f=e.target.files[0];
- if(!f)return;
-
+document.getElementById('test').onclick=simulate;
+document.getElementById('clearLight').onclick=()=>{
+ powered=false;wires.forEach(w=>w.hot=false);render();
+ document.getElementById('voltage').textContent='Подсветка сброшена';
+ say('Подсветка выключена');
+};
+document.getElementById('reset').onclick=()=>{
+ if(!confirm('Удалить все приборы и провода?'))return;
+ checkpoint();elements=[];wires=[];selected=null;powered=false;render();say('Поле очищено');
+};
+document.getElementById('save').onclick=()=>{
+ let blob=new Blob([JSON.stringify({elements,wires,nextId},null,2)],{type:'application/json'});
+ let url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='energocad-project.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+document.getElementById('open').onclick=()=>document.getElementById('file').click();
+document.getElementById('file').onchange=e=>{
+ let f=e.target.files[0];if(!f)return;
  let r=new FileReader();
-
  r.onload=()=>{
   try{
    let d=JSON.parse(r.result);
-
-   if(
-    !Array.isArray(d.elements)||
-    !Array.isArray(d.wires)
-   )throw 0;
-
-   elements=d.elements;
-   wires=d.wires;
-
-   next=d.next||
-    Math.max(0,...elements.map(n=>n.id))+1;
-
-   selected=null;
-   undoStack=[];
-   redoStack=[];
-
-   clearPower();
-   render();
-
-   status.textContent='Проект открыт.';
-  }catch{
-   status.textContent='Не удалось открыть этот JSON-файл.';
-  }
+   if(!Array.isArray(d.elements)||!Array.isArray(d.wires))throw Error();
+   checkpoint();elements=d.elements;wires=d.wires;
+   nextId=d.nextId||Math.max(0,...elements.map(n=>n.id))+1;
+   selected=null;powered=false;render();say('Проект открыт');
+  }catch{say('Ошибка чтения файла')}
+  e.target.value='';
  };
-
  r.readAsText(f);
- e.target.value='';
-}
+};
+let pinch=null;
+board.addEventListener('touchstart',e=>{
+ if(e.touches.length===2){
+  pinch={d:Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY),z:zoom};
+ }
+},{passive:true});
+board.addEventListener('touchmove',e=>{
+ if(e.touches.length===2&&pinch){
+  let d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+  setZoom(pinch.z*d/pinch.d);
+ }
+},{passive:true});
+board.addEventListener('touchend',()=>pinch=null,{passive:true});
 
-render();
+updateHistory();setMode('select');render();
 </script>
 </body>
 </html>
